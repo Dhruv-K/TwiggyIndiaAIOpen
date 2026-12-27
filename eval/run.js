@@ -78,6 +78,7 @@ export async function runIntent({
       ),
     onEvent: (e) => events.push(e),
     maxSteps: 8,
+    allergies: intent.profile.allergens ?? [],
     router: true, // as in the app
     maxTurnMs: 300_000, // pacing for a free-tier key must not count as a slow turn
   });

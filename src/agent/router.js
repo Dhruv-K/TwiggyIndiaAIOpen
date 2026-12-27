@@ -11,6 +11,9 @@ const BY_ID = pure(
 const CANCEL_ALL =
   /\b(cancel|cancel karo|cancel kar do)\b.*\b(all|every|both|sab|saare)\b|\b(all|every|both|sab|saare)\b.*\bcancel\b/i;
 const NO = pure('no|nope|not now|no thanks|nahi|nahin|nah|नहीं');
+const REVIEW = pure(
+  '(?:please )?(?:review|preview|show|check|check ?out|confirm|place)(?: me)?(?: my| the)? (?:order|cart)(?: please)?|check ?out(?: please)?',
+);
 const CANCELLABLE = ['PLACED', 'ACCEPTED'];
 
 const lines = (items) => items.map((i) => `${i.qty} × ${i.name}`).join(', ');
@@ -23,6 +26,8 @@ const TEXT = {
     again: (c) => `Same as order #${c.from_order}: ${lines(c.items)} from ${c.restaurant.name}, ₹${c.total}.`,
     skipped: (s) => `Left out: ${s.map((x) => `${x.name} (${x.reason})`).join('; ')}`,
     price: (p) => `Price changed: ${p.map((x) => `${x.name} was ₹${x.was}, now ₹${x.now}`).join('; ')}.`,
+    cart: (c) =>
+      `Your cart: ${lines(c.items)} from ${c.restaurant.name}. ₹${c.total}, about ${c.eta_minutes} min.`,
     ask: 'Shall I place this order?',
     kept: 'Okay, not placed. Your cart is still here.',
     noneToCancel:
@@ -80,6 +85,10 @@ export async function route({ text, gate, hasOrders, language, run }) {
   }
   if (gate.declined && NO.test(text)) return t.kept;
 
+  if (REVIEW.test(text)) {
+    const p = await run('preview_order', {});
+    return p.isError ? null : `${t.cart(p.data)} ${t.ask}`; // an empty or unsafe cart: the model explains
+  }
   if (CANCEL_ALL.test(text) && gate.cancel) {
     const r = await run('list_orders', { limit: 20 });
     if (r.isError) return null;

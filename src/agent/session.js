@@ -31,7 +31,7 @@ export function userContext(user, orders, now = new Date()) {
   });
   const { unknown } = expandAllergens(user.allergens);
   const lines = [
-    `Diet: ${user.diet}. Allergens: ${user.allergens.join(', ') || 'none'}. City: ${user.city}. Budget: ₹${user.budget}.`,
+    `Diet: ${user.diet}. The user is allergic to: ${user.allergens.join(', ') || 'nothing'}. City: ${user.city}. Budget: ₹${user.budget}.`,
     `Local time: ${time}.`,
   ];
   if (unknown.length) lines.push(`${uncheckedNote(unknown.map((w) => cleanText(w, 30)))} Tell the user so.`);
@@ -79,6 +79,7 @@ export class GenieService {
           mcp: new McpClient(this.mcpHandler, token),
           lexicon: this.lexicon,
           hasOrders: orders.length > 0,
+          allergies: user.allergens,
           router: true,
           onEvent,
           ...this.agentOpts,

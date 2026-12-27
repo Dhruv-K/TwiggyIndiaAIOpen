@@ -2,7 +2,7 @@ import { ConfirmGate, isAffirmative } from './gate.js';
 import { needsClarification, languageOf } from './clarify.js';
 import { route } from './router.js';
 import { LLMError } from './llm.js';
-import { REASK_ABOVE } from '../domain/guards.js';
+import { REASK_ABOVE, allergensIn, expandAllergens } from '../domain/guards.js';
 
 export const SYSTEM_PROMPT = `You are Genie, Twiggy's food-ordering assistant. Be brief and friendly. Reply in the user's language and script (English, Hindi or Hinglish).
 Flow: understand the request -> search_restaurants / get_menu -> add_to_cart -> preview_order -> show the cart and ask "Shall I place this order?" -> only after the user's own explicit yes, place_order.
@@ -10,6 +10,7 @@ Rules of conduct:
 - Be fast: call tools that belong together in one step, such as add_to_cart and preview_order.
 - If you can act on reasonable defaults, act: pick the best match, add it, preview it. Ask ONE short question only when you truly cannot search yet.
 - The user states an allergy or "no peanuts" that is not in the facts below: call add_allergy first, then search. Tell them it was saved.
+- Every dish in a search result is already safe for this user. "contains" only describes the dish. The user's allergies are the ones in the facts below and no others: never say they are allergic to anything else.
 - Pass the user's limits to the tools: price caps as max_price and budget_limit, deadlines as max_eta_minutes, "spicy" as min_spice 4, "less spicy" as max_spice 2, "cheapest" as sort_by price, "fastest" as sort_by eta.
 - A diet word (jain, veg) is never a search query: the server already filters by diet. Search by cuisine or dish, or with no query.
 - If a request cannot be met (allergen or diet conflict, nothing found), say so plainly, then search again and offer one or two safe alternatives by name and price. Never work around a refusal.
@@ -29,7 +30,7 @@ const pickDish = (d) => ({
   price: d.price,
   veg: d.veg_type,
   spice: d.spice_level,
-  allergens: d.allergens?.length ? d.allergens : undefined,
+  contains: d.allergens?.length ? d.allergens : undefined, // not named "allergens": a model took that for the user's allergies
   eta: d.eta_minutes,
 });
 /** Compact what the model sees (token budget matters on free tiers). The UI gets full server data separately. */
@@ -73,6 +74,19 @@ const TOO_SLOW = {
 };
 const CLAIMS_ORDER =
   /\b(order (has been|is|was) (placed|confirmed)|i(?:'| ha)ve placed|your order is (on the way|placed)|order placed)\b/i;
+/** Allergies a reply says the user has: "contains peanuts, which you are allergic to", "your peanut allergy". */
+export function claimedAllergies(text) {
+  const found = new Set();
+  const add = (part) => allergensIn(part).forEach((tag) => found.add(tag));
+  for (const s of String(text).split(/[.!?\n]+/)) {
+    for (const m of s.matchAll(
+      /([^,;]*),?\s*(?:which|that)?\s*(?<!\bif )(?:you(?:'re|’re| are) allergic to)([^,;]*)/gi,
+    ))
+      add(allergensIn(m[2]).size ? m[2] : m[1]);
+    for (const m of s.matchAll(/\byour ((?:[\w-]+ ){1,3})allerg(?:y|ies)\b/gi)) add(m[1]);
+  }
+  return found;
+}
 /** Every number in a text, reading "2,000" as 2000. */
 const nums = (s) =>
   new Set(
@@ -96,6 +110,7 @@ export class Agent {
     maxLlmCalls = 300,
     system = SYSTEM_PROMPT,
     hasOrders = false, // the user has ordered before
+    allergies = null, // the user's own list; when given, replies that invent another allergy are corrected
     router = false, // answer single-action requests in code (on in the app, see router.js)
   }) {
     Object.assign(this, {
@@ -110,6 +125,7 @@ export class Agent {
       maxLlmCalls,
       system,
       hasOrders,
+      allergies,
       router,
     });
     this.gate = new ConfirmGate();
@@ -135,6 +151,12 @@ export class Agent {
   /** Server-side note (e.g. an order placed through the UI button) so the model's context stays truthful. */
   note(text) {
     this.messages.push({ role: 'assistant', content: String(text).slice(0, 1000) });
+  }
+  #inventedAllergies(reply, userText) {
+    if (!this.allergies || !reply) return [];
+    const real = expandAllergens(this.allergies).tags;
+    const said = allergensIn(userText);
+    return [...claimedAllergies(reply)].filter((tag) => !real.has(tag) && !said.has(tag));
   }
   #focusLine() {
     return this.focus
@@ -179,6 +201,7 @@ export class Agent {
     }
     this.gate.onToolResult(name, args, res);
     nums(JSON.stringify(res.data ?? {})).forEach((n) => turn.seenNums.add(n));
+    if (name === 'add_allergy' && !res.isError && this.allergies) this.allergies = res.data.allergens;
     if (name === 'cancel_order') turn.cancels.push(!res.isError);
     if (!res.isError) {
       if (ORDER_TOOLS.includes(name)) turn.orderSeen = true;
@@ -248,6 +271,7 @@ export class Agent {
         language: this.language,
         run: (name, args) => this.#tool(name, args, turn),
       });
+    let correction = ''; // added to the prompt once if a reply invents an allergy
     for (let step = 0; step < this.maxSteps && finalText === null; step++) {
       if (this.stats.llmCalls >= this.maxLlmCalls) break;
       this.stats.llmCalls++;
@@ -255,7 +279,7 @@ export class Agent {
       try {
         if (Date.now() >= deadline) throw new LLMError('out of time', 'TIMEOUT');
         out = await this.llm.chat({
-          system: this.system + this.#focusLine(),
+          system: this.system + this.#focusLine() + correction,
           messages: this.messages,
           tools: this.mcp.tools,
           deadline,
@@ -266,7 +290,14 @@ export class Agent {
         break;
       }
       if (!out.toolCalls?.length) {
+        const invented = this.#inventedAllergies(out.text, userText);
+        if (invented.length && !correction) {
+          correction = `\n- Correction: the user is NOT allergic to ${invented.join(', ')}. The dishes found are safe for them. Offer those dishes.`;
+          continue;
+        }
         finalText = out.text || 'Sorry, I could not come up with a reply. Could you rephrase?';
+        if (invented.length)
+          finalText += `\n\n⚠️ Your profile does not list ${invented.join(', ')} as an allergy. It lists: ${this.allergies.join(', ') || 'none'}.`;
         break;
       }
       const calls = out.toolCalls.slice(0, 4);

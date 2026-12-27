@@ -124,6 +124,53 @@ test('router: "no" keeps the cart and needs no model', async () => {
   assert.equal((await w.shop.viewCart(w.userId)).items.length, 1);
 });
 
+// ---------- an allergy the user does not have
+test('a reply that invents an allergy is corrected before the user sees it', async () => {
+  const w = await world({ profile: { diet: 'veg', allergens: ['dairy'], city: 'Bengaluru', budget: 500 } });
+  const wrong = 'All dessert options contain peanuts, which you are allergic to.';
+  let system;
+  w.llm.steps.push(
+    { toolCalls: [call('search_restaurants', { cuisine: 'dessert' })] },
+    (ctx) => {
+      assert.doesNotMatch(ctx.messages.at(-1).content, /allergens/);
+      assert.match(ctx.messages.at(-1).content, /"contains":\["peanut"\]/);
+      return { text: wrong };
+    },
+    (ctx) => ((system = ctx.system), { text: 'Peanut Chikki is dairy-free. Shall I add one?' }),
+  );
+  assert.equal((await w.say('dessert')).text, 'Peanut Chikki is dairy-free. Shall I add one?');
+  assert.match(system, /allergic to: dairy/);
+  assert.match(system, /NOT allergic to peanut/);
+  w.llm.steps.push({ text: wrong }, { text: wrong });
+  assert.match((await w.say('any sweets')).text, /does not list peanut as an allergy. It lists: dairy/);
+});
+test('true statements about allergies are left alone', async () => {
+  const w = await world({ profile: { allergens: ['dairy'] } });
+  for (const [ask, reply] of [
+    ['I want kheer for a big family party', 'Kheer contains milk, which you are allergic to.'],
+    ['no peanuts please', 'Noted your peanut allergy.'],
+    ['what is in chikki', 'It contains peanuts. You are allergic to dairy only.'],
+    ['any nuts in it for a guest', 'If you are allergic to peanuts, tell me first.'],
+    ['is it safe', 'You are not allergic to peanuts, so it is fine.'],
+  ]) {
+    const before = w.llm.calls;
+    w.llm.steps.push({ text: reply });
+    assert.equal((await w.say(ask)).text, reply);
+    assert.equal(w.llm.calls, before + 1, reply);
+  }
+});
+test('router: "review my order" always shows the approval card', async () => {
+  const w = await world();
+  await w.shop.addToCart(w.userId, 'D1881', 1);
+  for (const text of ['review my order', 'checkout', 'show my cart']) {
+    const r = await w.say(text);
+    assert.deepEqual(r.tools, ['preview_order'], text);
+    assert.match(r.text, /Your cart: 1 × Egg Biryani.*Shall I place this order\?/);
+  }
+  assert.equal(w.llm.calls, 0);
+  assert.match((await w.say('yes')).text, /is placed/);
+});
+
 // ---------- cancelling
 test('router: "cancel all" lists the orders, waits for a yes, then cancels exactly those', async () => {
   const w = await world();
