@@ -1,0 +1,31 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "regions": ["sin1"],
+  "buildCommand": "",
+  "outputDirectory": "public",
+  "functions": {
+    "api/index.js": {
+      "includeFiles": "data/**",
+      "maxDuration": 120
+    }
+  },
+  "rewrites": [
+    {
+      "source": "/",
+      "destination": "/genie.html"
+    },
+    {
+      "source": "/mcp",
+      "destination": "/api/index?__route=/mcp"
+    },
+    {
+      "source": "/health",
+      "destination": "/api/index?__route=/health"
+    },
+    {
+      "source": "/api/:path*",
+      "destination": "/api/index?__route=/api/:path*"
+    }
+  ]
+}

@@ -1,0 +1,27 @@
+# docker compose up --build   ->  http://localhost:3000
+# Needs LLM_API_KEY in the shell or in a .env file next to this one.
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_PASSWORD: local-only
+      POSTGRES_DB: twiggy
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U postgres -d twiggy']
+      interval: 2s
+      retries: 20
+    volumes:
+      - db:/var/lib/postgresql/data
+  app:
+    build: .
+    ports:
+      - '3000:3000'
+    environment:
+      DATABASE_URL: postgres://postgres:local-only@db:5432/twiggy
+      LLM_PROVIDER: ${LLM_PROVIDER:-gemini}
+      LLM_API_KEY: ${LLM_API_KEY:-}
+    depends_on:
+      db:
+        condition: service_healthy
+volumes:
+  db:

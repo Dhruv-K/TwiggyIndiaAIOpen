@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Twiggy Genie</title>
+    <link rel="icon" href="data:," />
+    <style>
+      :root {
+        --ink: #1d2621;
+        --quiet: #5d6a62;
+        --paper: #f4f6f0;
+        --card: #ffffff;
+        --line: #d9dfd3;
+        --chilli: #b8321a;
+        --turmeric: #f3b63a;
+        --leaf: #1f6b47;
+        --leaf-soft: #e4f0e8;
+      }
+      * { box-sizing: border-box; }
+      [hidden] { display: none !important; }
+      body { margin: 0; font: 16px/1.5 system-ui, sans-serif; background: var(--paper); color: var(--ink); }
+      button, input, select { font: inherit; }
+      button { min-height: 40px; padding: 6px 14px; border: 1px solid transparent; border-radius: 8px; background: var(--chilli); color: #fff; font-weight: 600; cursor: pointer; }
+      button.quiet { background: var(--card); color: var(--ink); border-color: var(--line); }
+      button:disabled { opacity: 0.5; cursor: default; }
+      :focus-visible { outline: 3px solid var(--turmeric); outline-offset: 2px; }
+      input, select { width: 100%; min-height: 42px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: #fff; color: var(--ink); }
+      h1, h2, h3 { margin: 0; line-height: 1.25; }
+      h1 { font-size: 20px; }
+      h2 { font-size: 24px; }
+      h3 { font-size: 16px; }
+      .muted { color: var(--quiet); font-size: 14px; }
+      .warn { color: var(--chilli); font-weight: 600; }
+
+      header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 10px 20px; background: var(--leaf); color: #fff; }
+      header .who { font-size: 14px; flex: 1; min-width: 140px; }
+      header button { background: transparent; border-color: rgb(255 255 255 / 0.5); min-height: 36px; padding: 4px 12px; }
+
+      #login { max-width: 460px; margin: 32px auto; padding: 24px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; }
+      #login form { display: grid; gap: 12px; margin-top: 16px; }
+      #login label { display: grid; gap: 4px; font-size: 14px; font-weight: 600; }
+      .row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+      .tabs { display: flex; gap: 8px; margin-top: 16px; }
+      .tabs button { flex: 1; padding: 6px; }
+      .tabs button[aria-pressed='false'] { background: var(--card); color: var(--ink); border-color: var(--line); }
+
+      #app { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 16px; max-width: 1160px; margin: 0 auto; padding: 16px 20px; height: calc(100dvh - 60px); }
+      main { display: flex; flex-direction: column; min-height: 0; background: var(--card); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
+      #log { flex: 1; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 10px; }
+      .msg { max-width: 85%; padding: 10px 14px; border-radius: 14px; white-space: pre-wrap; overflow-wrap: anywhere; }
+      .user { align-self: flex-end; background: var(--leaf); color: #fff; border-bottom-right-radius: 4px; }
+      .assistant { align-self: flex-start; background: var(--paper); border-bottom-left-radius: 4px; }
+      .steps { align-self: flex-start; width: 85%; font-size: 13px; color: var(--quiet); }
+      .steps pre { margin: 4px 0; padding: 8px; background: var(--paper); border-radius: 8px; overflow: auto; max-height: 180px; }
+      .steps details { border-left: 3px solid var(--line); padding-left: 10px; }
+      .steps details.ok { border-color: var(--leaf); }
+      .steps details.bad { border-color: var(--chilli); }
+      .steps summary { cursor: pointer; font-family: ui-monospace, monospace; }
+      .approve { align-self: stretch; border: 2px solid var(--turmeric); border-radius: 14px; padding: 14px; display: grid; gap: 6px; }
+      .approve .actions { display: flex; gap: 8px; margin-top: 6px; }
+      #chips { display: flex; gap: 8px; padding: 0 16px 10px; overflow-x: auto; }
+      #chips button { white-space: nowrap; font-weight: 500; font-size: 14px; min-height: 36px; }
+      #form { display: flex; gap: 8px; padding: 12px 16px; border-top: 1px solid var(--line); }
+      #lang { width: auto; padding: 8px 4px; }
+      #mic[aria-pressed='true'] { background: var(--turmeric); }
+      #profilePanel form { display: grid; gap: 10px; margin-top: 10px; }
+      #profilePanel label { display: grid; gap: 4px; font-size: 14px; font-weight: 600; }
+
+      aside { display: flex; flex-direction: column; gap: 12px; overflow-y: auto; min-height: 0; }
+      aside > section { flex-shrink: 0; background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 14px; }
+      .line { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+      .line + h3 { margin-top: 14px; }
+      .qty { display: flex; align-items: center; gap: 6px; }
+      .qty button { min-height: 32px; min-width: 32px; padding: 0; }
+      .total { display: flex; justify-content: space-between; font-weight: 700; padding-top: 8px; }
+      ol.track { list-style: none; margin: 8px 0 0; padding: 0; font-size: 14px; }
+      ol.track li { padding: 3px 0 3px 22px; position: relative; color: var(--quiet); }
+      ol.track li::before { content: ''; position: absolute; left: 4px; top: 9px; width: 10px; height: 10px; border-radius: 50%; border: 2px solid var(--line); }
+      ol.track li.done { color: var(--ink); }
+      ol.track li.done::before { background: var(--leaf); border-color: var(--leaf); }
+      code.block { display: block; padding: 8px; background: var(--paper); border-radius: 8px; font-size: 12px; overflow-wrap: anywhere; margin: 4px 0 8px; }
+
+      @media (max-width: 820px) {
+        #app { grid-template-columns: minmax(0, 1fr); height: auto; padding: 10px; }
+        main { height: 72dvh; }
+        #login { margin: 12px; }
+        header { padding: 8px 12px; gap: 6px; }
+        header .who { flex-basis: 100%; order: 1; font-size: 13px; }
+        header button { padding: 2px 8px; min-height: 32px; font-size: 13px; }
+        header h1 { flex: 1; font-size: 17px; }
+        #form { flex-wrap: wrap; padding: 10px; }
+        #input { flex-basis: 100%; }
+        #form button { flex: 1; }
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1>Twiggy Genie</h1>
+      <span class="who" id="who"></span>
+      <button id="edit" hidden>Edit profile</button>
+      <button id="connect" hidden>Use in Claude</button>
+      <button id="logout" hidden>Log out</button>
+    </header>
+
+    <section id="login">
+      <h2>Order food by asking</h2>
+      <p class="muted">Your diet and allergies are applied to every dish, every time.</p>
+      <div class="tabs">
+        <button type="button" data-mode="demo" aria-pressed="true">Try a demo</button>
+        <button type="button" data-mode="signup" aria-pressed="false">Sign up</button>
+        <button type="button" data-mode="login" aria-pressed="false">Log in</button>
+      </div>
+      <form id="authForm">
+        <label class="account" hidden>Email <input id="email" type="email" autocomplete="email" /></label>
+        <label class="account" hidden>Password (8 characters or more) <input id="password" type="password" autocomplete="current-password" /></label>
+        <div class="row profile">
+          <label>Diet
+            <select id="diet">
+              <option value="veg">Vegetarian</option>
+              <option value="jain">Jain</option>
+              <option value="eggetarian">Eggetarian</option>
+              <option value="nonveg">Non-vegetarian</option>
+            </select>
+          </label>
+          <label>City
+            <select id="city">
+              <option>Bengaluru</option><option>Mumbai</option><option>Delhi</option>
+              <option>Hyderabad</option><option>Chennai</option><option>Pune</option>
+            </select>
+          </label>
+        </div>
+        <label class="profile">Allergies, separated by commas <input id="allergens" placeholder="peanut, dairy" /></label>
+        <label class="profile">Budget per order (₹) <input id="budget" type="number" min="1" max="50000" value="500" /></label>
+        <label class="profile">Delivery address (optional) <input id="address" maxlength="200" autocomplete="street-address" /></label>
+        <button id="authSubmit">Start ordering</button>
+        <p id="authError" class="warn" role="alert" hidden></p>
+      </form>
+    </section>
+
+    <div id="app" hidden>
+      <main>
+        <div id="log" aria-live="polite"></div>
+        <div id="chips"></div>
+        <form id="form">
+          <input id="input" autocomplete="off" maxlength="1000" placeholder="What would you like to eat?" aria-label="Message" />
+          <select id="lang" aria-label="Voice language" hidden>
+            <option value="en-IN">EN</option>
+            <option value="hi-IN">हिं</option>
+          </select>
+          <button id="mic" type="button" class="quiet" aria-pressed="false" hidden>Speak</button>
+          <button id="send">Send</button>
+        </form>
+      </main>
+      <aside>
+        <section id="connectPanel" hidden></section>
+        <section id="profilePanel" hidden></section>
+        <section id="cart"></section>
+        <section id="order" hidden></section>
+        <section id="ideas" hidden></section>
+        <section id="past" hidden></section>
+      </aside>
+    </div>
+    <script type="module" src="genie.js"></script>
+  </body>
+</html>
