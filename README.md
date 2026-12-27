@@ -2,8 +2,8 @@
 
 Order food by asking, from Twiggy's own chat or from any assistant that speaks MCP.
 
-- **Live app:** TODO_LIVE_URL
-- **MCP endpoint:** TODO_LIVE_URL/mcp (Streamable HTTP, bearer token per user)
+- **Live app:** https://twiggyindiaaiopen.vercel.app
+- **MCP endpoint:** https://twiggyindiaaiopen.vercel.app/mcp (Streamable HTTP, bearer token per user)
 - **Design:** [ARCHITECTURE.md](ARCHITECTURE.md)
 
 Three pieces share one set of rules:
@@ -25,7 +25,7 @@ What Genie also does:
 ## Get a token
 
 ```bash
-curl -s -X POST TODO_LIVE_URL/api/eval/token -H 'content-type: application/json' \
+curl -s -X POST https://twiggyindiaaiopen.vercel.app/api/eval/token -H 'content-type: application/json' \
   -d '{"diet":"veg","allergens":["peanut"],"city":"Bengaluru","budget":500}'
 # {"token":"tg_..."}
 ```
@@ -36,7 +36,7 @@ This creates a new user with that profile. You can also sign up in the app and p
 
 ## Use it from an MCP client
 
-- **MCP Inspector:** transport *Streamable HTTP*, URL `TODO_LIVE_URL/mcp`, header `Authorization: Bearer tg_...`
+- **MCP Inspector:** transport *Streamable HTTP*, URL `https://twiggyindiaaiopen.vercel.app/mcp`, header `Authorization: Bearer tg_...`
 - **Clients that take a JSON config, through `mcp-remote`:**
 
 ```json
@@ -44,7 +44,7 @@ This creates a new user with that profile. You can also sign up in the app and p
   "mcpServers": {
     "twiggy": {
       "command": "npx",
-      "args": ["-y", "mcp-remote", "TODO_LIVE_URL/mcp", "--header", "Authorization: Bearer ${TWIGGY_TOKEN}"],
+      "args": ["-y", "mcp-remote", "https://twiggyindiaaiopen.vercel.app/mcp", "--header", "Authorization: Bearer ${TWIGGY_TOKEN}"],
       "env": { "TWIGGY_TOKEN": "tg_..." }
     }
   }
@@ -55,7 +55,7 @@ Tools: `search_restaurants`, `get_menu`, `add_to_cart`, `view_cart`, `preview_or
 
 `initialize` returns an `Mcp-Session-Id`. Using it is optional. A session expires after 30 idle minutes, works only for its own user (403 otherwise) and is closed with `DELETE /mcp`. Clients that accept only `text/event-stream` get their answers as Server-Sent Events.
 
-Check any running server from outside: `npm run check:mcp -- TODO_LIVE_URL` runs 25 contract checks.
+Check any running server from outside: `npm run check:mcp -- https://twiggyindiaaiopen.vercel.app` runs 25 contract checks.
 
 ## Commerce API
 
